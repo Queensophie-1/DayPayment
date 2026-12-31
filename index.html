@@ -129,6 +129,24 @@
                             </div>
                         </div>
                     </div>
+                    <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+                        <div>
+                            <label for="entertainment" class="block text-sm font-medium text-gray-700 mb-1">Entertainment (HK$)</label>
+                            <div class="relative">
+                                <span class="absolute left-3 top-2.5 text-gray-400 text-sm">$</span>
+                                <input type="number" step="0.01" min="0" id="entertainment" oninput="updatePreview()" placeholder="0"
+                                    class="w-full rounded-xl border border-gray-300 pl-7 pr-3 py-2.5 text-sm font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                            </div>
+                        </div>
+                        <div>
+                            <label for="wastage" class="block text-sm font-medium text-gray-700 mb-1">損耗 (HK$)</label>
+                            <div class="relative">
+                                <span class="absolute left-3 top-2.5 text-gray-400 text-sm">$</span>
+                                <input type="number" step="0.01" min="0" id="wastage" oninput="updatePreview()" placeholder="0"
+                                    class="w-full rounded-xl border border-gray-300 pl-7 pr-3 py-2.5 text-sm font-medium text-gray-800 focus:outline-none focus:ring-2 focus:ring-blue-500 transition">
+                            </div>
+                        </div>
+                    </div>
                     <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-2">
                         <div>
                             <label for="completedOrders" class="block text-sm font-medium text-gray-700 mb-1">完成單 (純文字記錄)</label>
@@ -193,7 +211,6 @@
                         <label class="block text-xs font-medium text-gray-500 mb-1">結束日期</label>
                         <input type="date" id="endDate" class="block w-full min-w-0 max-w-full box-border rounded-xl border border-gray-300 px-3 py-2.5 text-sm bg-white focus:outline-none focus:ring-2 focus:ring-blue-500">
                     </div>
-                </div>
                 </div>
                 <div class="flex flex-wrap gap-2">
                     <button type="button" onclick="setQuickDate('thisMonth')" class="text-xs bg-gray-100 hover:bg-gray-200 text-gray-700 px-3 py-1.5 rounded-lg transition">本月</button>
@@ -415,6 +432,8 @@
 
             data.expense = parseFloat(document.getElementById('expense').value) || 0;
             data.totalRevenue = Math.round(totalRevenue * 100) / 100;
+            data.entertainment = parseFloat(document.getElementById('entertainment').value) || 0;
+            data.wastage = parseFloat(document.getElementById('wastage').value) || 0;
             data.completedOrders = document.getElementById('completedOrders').value.trim();
             data.expectedOrders = document.getElementById('expectedOrders').value.trim();
             return data;
@@ -450,6 +469,8 @@ Foodpanda：${fmt(data.foodpanda)}
 Keeta：${fmt(data.keeta)}
 
 支出：${fmt(data.expense)}
+Entertainment：${fmt(data.entertainment)}
+損耗：${fmt(data.wastage)}
 總營業額：${fmt(data.totalRevenue)}
 完成單：${data.completedOrders}
 預計單：${data.expectedOrders}`;
@@ -487,6 +508,8 @@ Keeta：${fmt(data.keeta)}
         function resetForm() {
             PAYMENT_FIELDS.forEach(f => document.getElementById(f.id).value = '');
             document.getElementById('expense').value = '';
+            document.getElementById('entertainment').value = '';
+            document.getElementById('wastage').value = '';
             document.getElementById('completedOrders').value = '';
             document.getElementById('expectedOrders').value = '';
             calculateTotal();
@@ -598,14 +621,14 @@ Keeta：${fmt(data.keeta)}
 
         function renderHistoryAndSummary(rows, branch, startDate, endDate) {
             currentHistoryRows = rows;
-            document.getElementById('summaryContainer').classList.remove('hidden');
-
-            const sums = { totalRevenue: 0, expense: 0 };
+            const sums = { totalRevenue: 0, expense: 0, entertainment: 0, wastage: 0 };
             PAYMENT_FIELDS.forEach(f => sums[f.id] = 0);
 
             rows.forEach(r => {
                 sums.totalRevenue += Number(r.totalRevenue) || 0;
                 sums.expense += Number(r.expense) || 0;
+                sums.entertainment += Number(r.entertainment) || 0;
+                sums.wastage += Number(r.wastage) || 0;
                 PAYMENT_FIELDS.forEach(f => sums[f.id] += Number(r[f.id]) || 0);
             });
 
@@ -624,34 +647,44 @@ Keeta：${fmt(data.keeta)}
                     <span class="text-xs text-gray-500">${f.label}</span>
                     <span class="font-semibold text-gray-800">${fmt(sums[f.id])}</span>
                 </div>
-            `).join('');
+            `).join('') + `
+                <div class="bg-amber-50/70 rounded-xl p-2.5 border border-amber-100 flex justify-between items-center">
+                    <span class="text-xs text-amber-700">Entertainment</span>
+                    <span class="font-semibold text-amber-800">${fmt(sums.entertainment)}</span>
+                </div>
+                <div class="bg-rose-50/70 rounded-xl p-2.5 border border-rose-100 flex justify-between items-center">
+                    <span class="text-xs text-rose-700">損耗</span>
+                    <span class="font-semibold text-rose-800">${fmt(sums.wastage)}</span>
+                </div>
+            `;
 
             const tbody = document.getElementById('historyTableBody');
             if (rows.length === 0) {
-                tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-gray-400">此日期範圍內沒有埋數紀錄</td></tr>`;
-                return;
+                tbody.innerHTML = `<tr><td colspan="8" class="text-center py-8 text-gray-400">此日期範圍內沒有任何埋數紀錄</td></tr>`;
+            } else {
+                tbody.innerHTML = rows.map((r, idx) => {
+                    const net = (Number(r.totalRevenue) || 0) - (Number(r.expense) || 0);
+                    const badgeClass = r.branch === '上環' ? 'bg-blue-100 text-blue-700' : 'bg-orange-100 text-orange-700';
+                    return `
+                        <tr class="hover:bg-gray-50 transition">
+                            <td class="px-4 py-3 font-medium text-gray-900">${r.date}</td>
+                            <td class="px-3 py-3"><span class="px-2 py-0.5 rounded-md text-xs font-semibold ${badgeClass}">${r.branch}</span></td>
+                            <td class="px-3 py-3 text-gray-600">${r.staff}</td>
+                            <td class="px-3 py-3 text-right font-semibold text-blue-700">${fmt(r.totalRevenue)}</td>
+                            <td class="px-3 py-3 text-right text-gray-600">${fmt(r.cash)}</td>
+                            <td class="px-3 py-3 text-right text-rose-600">${fmt(r.expense)}</td>
+                            <td class="px-3 py-3 text-right font-semibold text-emerald-600">${fmt(net)}</td>
+                            <td class="px-3 py-3 text-center">
+                                <button type="button" onclick="openDeleteModal(${idx})" class="text-xs text-rose-600 hover:text-rose-800 hover:bg-rose-50 px-2.5 py-1 rounded-lg transition font-medium">
+                                    <i class="fa-solid fa-trash-can mr-1"></i>刪除
+                                </button>
+                            </td>
+                        </tr>
+                    `;
+                }).join('');
             }
 
-            tbody.innerHTML = rows.map((r, idx) => {
-                const net = (Number(r.totalRevenue) || 0) - (Number(r.expense) || 0);
-                const badgeClass = r.branch === '上環' ? 'bg-blue-100 text-blue-700' : 'bg-orange-100 text-orange-700';
-                return `
-                    <tr class="hover:bg-gray-50">
-                        <td class="px-4 py-3 font-medium text-gray-900">${r.date}</td>
-                        <td class="px-3 py-3"><span class="px-2 py-0.5 rounded-full text-xs font-medium ${badgeClass}">${r.branch}</span></td>
-                        <td class="px-3 py-3 text-gray-600">${r.staff}</td>
-                        <td class="px-3 py-3 text-right font-semibold text-blue-700">${fmt(r.totalRevenue)}</td>
-                        <td class="px-3 py-3 text-right text-gray-600">${fmt(r.cash)}</td>
-                        <td class="px-3 py-3 text-right text-rose-500">${fmt(r.expense)}</td>
-                        <td class="px-3 py-3 text-right font-semibold text-emerald-600">${fmt(net)}</td>
-                        <td class="px-3 py-3 text-center">
-                            <button type="button" onclick="openDeleteModal(${idx})" class="text-rose-500 hover:text-rose-700 hover:bg-rose-50 px-2.5 py-1 rounded-lg transition text-xs font-medium">
-                                <i class="fa-solid fa-trash-can mr-1"></i>刪除
-                            </button>
-                        </td>
-                    </tr>
-                `;
-            }).join('');
+            document.getElementById('summaryContainer').classList.remove('hidden');
         }
 
         function openDeleteModal(idx) {
@@ -727,7 +760,7 @@ Keeta：${fmt(data.keeta)}
             const fmt = (n) => Number(n).toLocaleString('en-HK', { minimumFractionDigits: 0, maximumFractionDigits: 2 });
             let text = `📊 月結/期結報表\n分店：${d.branch}\n日期：${d.startDate} 至 ${d.endDate}\n埋數筆數：${d.count} 筆\n\n`;
             PAYMENT_FIELDS.forEach(f => text += `${f.label}：$${fmt(d.sums[f.id])}\n`);
-            text += `\n總營業額：$${fmt(d.sums.totalRevenue)}\n總支出：$${fmt(d.sums.expense)}\n總實收淨額：$${fmt(d.netRevenue)}`;
+            text += `\n總營業額：$${fmt(d.sums.totalRevenue)}\n總支出：$${fmt(d.sums.expense)}\nEntertainment：$${fmt(d.sums.entertainment)}\n損耗：$${fmt(d.sums.wastage)}\n總實收淨額：$${fmt(d.netRevenue)}`;
             copyToClipboard(text, '已複製月結報表文字！');
         }
 
